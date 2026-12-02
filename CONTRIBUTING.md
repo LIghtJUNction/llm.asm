@@ -9,7 +9,7 @@ To keep `main` focused and maintainable, please review our scope and pull reques
 Every component in this repository is built around four rules:
 
 - **Zero runtime bloat:** Core binaries must ship with zero dynamic libraries (`readelf -d` reports no dynamic section) and zero unnecessary runtime dependencies.
-- **Phases `01–03` (Pure Assembly):** Strictly **100% pure x86-64 NASM** (`nasm` + `ld`). Zero C, zero C++, zero Rust, zero libc, zero libm.
+- **Phases `01–03` (Pure Assembly):** Strictly **100% pure x86-64 NASM** (`nasm` + `ld`). Zero C, zero C++, zero Rust, zero libc, zero libm. The ASMR build driver is a separate GAS program in `src/`.
 - **Phases `04+` (Kernel, Hypervisor & Bare-Metal AI):** Bare-metal OSes, Ring `-1` hypervisors (NASM + zero-libc C), firmware/boot-sector AI, and verifier-clean in-kernel ML (`0` floats, bounded loops, verifiable safety).
 - **Hard verification:** Every math kernel, binary format change, and performance claim must be backed by reproducible parity and benchmark evidence.
 
@@ -43,9 +43,12 @@ Before opening a PR, please confirm all of the following:
 4. **Preserve formats & builds:** Keep `.asmbin` v1/v2 compatibility intact (Q4_0 / Q4_K is v4; v3 is reserved for Qwen3.5 hybrid and is rejected) and verify that builds and checks pass cleanly:
 
 ```bash
-# Phases 1–3 build, ELF inspection, and assembly math kernel tests
-make all && make check-all
-python3 scripts/test_math.py build/test_math
+# NASM build and model-free tests for Phases 1–3 and 6
+asmr sync
+asmr test
+
+# Inspect the Phase 1–3 ELF files
+asmr run check-all
 
 # Phase 4 verifier selftest (when touching 04-ring1-kernel-surgeon/)
 python3 04-ring1-kernel-surgeon/verifier/kvm_verifier.py --selftest
@@ -53,3 +56,5 @@ python3 04-ring1-kernel-surgeon/verifier/kvm_verifier.py --selftest
 # Phase 5 KVM verification (when touching 05-ebpf-jev/)
 python3 05-ebpf-jev/testbed/verify_demo.py
 ```
+
+`make verify` runs the same local suite without ASMR. Run `asmr run export-check` for exporter regression tests, which write about 600 MiB of synthetic checkpoints and converted weights to `build/export-test/`. Use a separate `BUILD` directory for concurrent builds with different ISA settings. Phases 4 and 5 have their own toolchains and verification procedures.

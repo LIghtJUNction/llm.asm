@@ -16,3 +16,5 @@ checkpoints/
 .venv/
 __pycache__/
 *.log
+
+/.asmr/

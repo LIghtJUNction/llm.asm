@@ -1,0 +1,14 @@
+[package]
+name = "llm-asm"
+version = "0.1.0"
+kind = "bin"
+entry = "src/main.s"
+arch = ["x86_64"]
+os = ["linux"]
+abi = "sysv"
+assembler = "gas"
+license = "MIT"
+repository = "https://github.com/LIghtJUNction/llm.asm"
+description = "Build driver for llm.asm inference, bare-metal kernels, and training"
+
+[dependencies]

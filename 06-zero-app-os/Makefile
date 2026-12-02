@@ -1,4 +1,9 @@
-NASM    := nasm
+.DEFAULT_GOAL := all
+.DELETE_ON_ERROR:
+
+include ../mk/nasm.mk
+
+NASM    ?= nasm
 LD      := ld
 OBJCOPY := objcopy
 
@@ -26,6 +31,9 @@ OBJS := \
 	$(BUILD)/zapp_ai.o \
 	$(BUILD)/kernel.o
 
+CONFIG := $(BUILD)/.config
+SIGNATURE := $(NASM) $(AFLAGS) | $(LD) $(LDFLAGS) | $(OBJCOPY)
+
 RAM     ?= 256M
 VNC     ?= :1
 CMDLINE ?=
@@ -37,8 +45,13 @@ all: $(ELF)
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/%.o: $(SRC_DIR)/%.asm $(SRC_DIR)/constants.inc | $(BUILD)
-	$(NASM) $(AFLAGS) $< -o $@
+$(CONFIG): $(call config-prerequisite,$(CONFIG),$(SIGNATURE)) | $(BUILD)
+	$(call update-config,$(SIGNATURE))
+
+$(BUILD)/%.o: $(SRC_DIR)/%.asm $(CONFIG) | $(BUILD)
+	$(call assemble,$(AFLAGS))
+
+-include $(OBJS:%=%.d)
 
 $(ELF64): $(OBJS) linker.ld
 	$(LD) $(LDFLAGS) $(OBJS) -o $@
@@ -74,6 +87,3 @@ test: $(ELF)
 
 clean:
 	rm -rf $(BUILD)
-
-$(BUILD)/demos.o: apps/*.uasm apps160/*.uasm
-$(BUILD)/zapp_ai.o: $(SRC_DIR)/zapp_demos_broken.inc
