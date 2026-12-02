@@ -22,9 +22,11 @@ extern pml4_table
 extern gdt64_ptr
 extern idt64_ptr
 extern enable_avx_fpu
+extern cpu_pm_init_core
 extern pit_delay_us
 extern timer_ns
-extern matmul_q8_0_range
+extern matmul_q8_0_range_any
+extern q8b_n
 %if FAST_Q8
 extern quantize_x_q8_0
 extern gqa_attn_range
@@ -38,6 +40,7 @@ section .text
 global smp_init
 global tp_shutdown
 global tp_matmul_q8_0
+global tp_on_all_cores
 %if FAST_Q8
 global tp_gqa_attn
 %endif
@@ -551,6 +554,7 @@ ap_entry64:
 
     ; Enable SSE / AVX / AVX2 / FMA / MXCSR identically to BSP!
     call    enable_avx_fpu
+    call    cpu_pm_init_core            ; apply /turbo policy if already requested
 
     ; Record own APIC ID in ap_started[] and announce online
     mov     rax, [rel g_smp_apic_base]
@@ -578,6 +582,10 @@ ap_entry64:
     mov     r8, [rel tp_n_threads]
     cmp     r12, r8
     jae     .job_done
+
+    ; Per-core callback (turbo/HWP): every participating worker runs it
+    cmp     qword [rel tp_K], -1
+    je      .run_fn
 
     ; Deterministic balanced row/head slice [r0, r1) for tid = r12
     mov     rcx, [rel tp_M]
@@ -641,7 +649,10 @@ ap_entry64:
 %endif
     mov     r8,  r14                    ; r0
     mov     r9,  r15                    ; r1
-    call    matmul_q8_0_range
+    call    matmul_q8_0_range_any
+    jmp     .job_done
+.run_fn:
+    call    qword [rel tp_W]
     jmp     .job_done
 %if FAST_Q8
 .run_attn:
@@ -689,6 +700,8 @@ tp_shutdown:
 ; ----------------------------------------------------------------------------
 tp_matmul_q8_0:
 %if FAST_Q8
+    cmp     qword [rel q8b_n], 0     ; batched: activations already quantized
+    jne     .quant_done
     ; Quantize input vector x[0..K-1] to Q8_0 ONCE before waking AP cores
     push    rdi
     push    rsi
@@ -703,6 +716,7 @@ tp_matmul_q8_0:
     pop     rdx
     pop     rsi
     pop     rdi
+.quant_done:
 %endif
     mov     rax, [rel tp_n_threads]
     cmp     rax, 1
@@ -754,7 +768,7 @@ tp_matmul_q8_0:
 %endif
     xor     r8d, r8d                    ; r0 = 0
     mov     r9,  rax                    ; r1
-    call    matmul_q8_0_range
+    call    matmul_q8_0_range_any
     jmp     .wait_workers
 %if FAST_Q8
 .bsp_attn:
@@ -801,7 +815,7 @@ tp_matmul_q8_0:
     mov     r9,  rcx                    ; r1 = M
     mov     rcx, r8                     ; K
     xor     r8d, r8d                    ; r0 = 0
-    jmp     matmul_q8_0_range
+    jmp     matmul_q8_0_range_any
 
 %if FAST_Q8
 ; ----------------------------------------------------------------------------
@@ -859,6 +873,59 @@ tp_deltanet:
     xor     edi, edi                    ; h0 = 0
     jmp     deltanet_heads_range
 %endif
+
+; ----------------------------------------------------------------------------
+; void tp_on_all_cores(void (*fn)(void) in rdi)
+; Run fn on the BSP and every worker that participates in the thread pool.
+; Used to apply a turbo/HWP policy per core. fn must be #GP-safe and must
+; not re-enter the thread pool. If SMP is not up, fn runs only on the caller.
+; ----------------------------------------------------------------------------
+tp_on_all_cores:
+    test    rdi, rdi
+    jz      .ret
+    mov     rax, [rel tp_n_threads]
+    cmp     rax, 1
+    jle     .just_me
+
+    push    rbx
+    push    r12
+    sub     rsp, 8
+    mov     rbx, rax                    ; n_threads
+    mov     [rel tp_W], rdi
+    mov     qword [rel tp_K], -1
+    mov     qword [rel tp_M], 1         ; non-zero so slice math is harmless
+
+    mov     r12d, 1
+    lock xadd dword [rel tp_gen], r12d
+    inc     r12d                        ; new_gen
+
+    call    qword [rel tp_W]
+
+    lea     rdi, [rel tp_done_arr]
+    mov     rcx, 1
+.wait:
+    cmp     rcx, rbx
+    jae     .done
+    mov     rdx, rcx
+    shl     rdx, 6
+.spin:
+    cmp     dword [rdi + rdx], r12d
+    je      .next
+    pause
+    jmp     .spin
+.next:
+    inc     rcx
+    jmp     .wait
+.done:
+    lfence
+    add     rsp, 8
+    pop     r12
+    pop     rbx
+.ret:
+    ret
+
+.just_me:
+    jmp     rdi
 
 ; ============================================================================
 ; Position-Independent 16-bit -> 32-bit -> 64-bit AP Trampoline (copied to 0x8000)

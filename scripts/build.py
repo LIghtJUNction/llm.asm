@@ -22,7 +22,7 @@ SHARED = Path("shared")
 HOST_MATH = ("syscalls", "math", "matmul")
 INFERENCE_SHARED = HOST_MATH + ("threads", "tokenizer", "pretok", "transformer")
 TRAINER_MODULES = ("sgemm", "kernels", "model", "tui", "main")
-OS_MODULES = ("boot", "drivers", "fbcon", "runtime", "smp", "kernel")
+OS_MODULES = ("boot", "drivers", "fbcon", "runtime", "smp", "cpupm", "kernel")
 ZERO_MODULES = (
     "boot", "avx_asm", "ap_trampoline", "drivers", "sandbox", "uasm", "demos",
     "frame160", "zapp_smp", "zapp_llm", "zapp_ai", "kernel",
