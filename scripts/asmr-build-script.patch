@@ -1,0 +1,120 @@
+diff --git i/src/commands.s w/src/commands.s
+--- i/src/commands.s
++++ w/src/commands.s
+@@ -19,0 +20,6 @@ sec_deps:          .asciz "dependencies"
++sec_build:         .asciz "build"
++key_build_script:  .asciz "script"
++cmd_build_word:    .asciz "build"
++str_err_hook_path: .asciz "build.script must be an executable path starting with ./"
++str_err_hook_exec: .asciz "could not execute build.script"
++str_err_hook_target: .asciz "build.script only supports the native target"
+@@ -243,0 +250,1 @@ cmd_path_buf2:     .space 1024
++cmd_build_script:  .space 4096
+@@ -966,0 +974,29 @@ asmr_cmd_build:
++    # Read package name & kind via toml
++    leaq  cmd_toml_buf(%rip), %rdi
++    leaq  sec_package(%rip), %rsi
++    leaq  key_name(%rip), %rdx
++    leaq  cmd_name_buf(%rip), %rcx
++    movq  $128, %r8
++    call  toml_get
++
++    leaq  cmd_kind_buf(%rip), %rdi
++    leaq  val_bin(%rip), %rsi
++    call  std_strcpy
++
++    leaq  cmd_toml_buf(%rip), %rdi
++    leaq  sec_package(%rip), %rsi
++    leaq  key_kind(%rip), %rdx
++    leaq  cmd_kind_buf(%rip), %rcx
++    movq  $32, %r8
++    call  toml_get
++
++    # A manifest hook replaces the native GAS pipeline for this project.
++    leaq  cmd_toml_buf(%rip), %rdi
++    leaq  sec_build(%rip), %rsi
++    leaq  key_build_script(%rip), %rdx
++    leaq  cmd_build_script(%rip), %rcx
++    movq  $4096, %r8
++    call  toml_get
++    testq %rax, %rax
++    jnz   .Lbld_script
++
+@@ -988,19 +1023,0 @@ asmr_cmd_build:
+-    # Read package name & kind via toml
+-    leaq  cmd_toml_buf(%rip), %rdi
+-    leaq  sec_package(%rip), %rsi
+-    leaq  key_name(%rip), %rdx
+-    leaq  cmd_name_buf(%rip), %rcx
+-    movq  $128, %r8
+-    call  toml_get
+-
+-    leaq  cmd_kind_buf(%rip), %rdi
+-    leaq  val_bin(%rip), %rsi
+-    call  std_strcpy
+-
+-    leaq  cmd_toml_buf(%rip), %rdi
+-    leaq  sec_package(%rip), %rsi
+-    leaq  key_kind(%rip), %rdx
+-    leaq  cmd_kind_buf(%rip), %rcx
+-    movq  $32, %r8
+-    call  toml_get
+-
+@@ -1514,0 +1532,57 @@ asmr_cmd_build:
++.Lbld_script:
++    cmpw  $0x2f2e, cmd_build_script(%rip)   # "./"
++    jne   .Lbld_script_bad_path
++    cmpq  $0, asmr_target_is_cross(%rip)
++    jne   .Lbld_script_cross
++
++    movq  asmr_g_argv(%rip), %r12
++    movq  8(%r12), %rdi
++    leaq  cmd_build_word(%rip), %rsi
++    call  std_streq
++    testl %eax, %eax
++    jz    .Lbld_script_nested
++
++    # For an explicit build, forward the arguments and preserve the script's
++    # exit status and signal handling by replacing this process.
++    leaq  cmd_build_script(%rip), %rdi
++    movq  %rdi, 8(%r12)
++    leaq  8(%r12), %rsi
++    movq  asmr_g_envp(%rip), %rdx
++    movl  $STD_SYS_EXECVE, %eax
++    syscall
++    leaq  str_err_hook_exec(%rip), %rdi
++    jmp   .Lbld_script_error
++
++.Lbld_script_nested:
++    # run/test/bench use the script's default build. Their own arguments are
++    # for the executable or test runner and are not build arguments.
++    leaq  cmd_build_script(%rip), %rdi
++    movq  %rdi, (%rsp)
++    movq  $0, 8(%rsp)
++    movq  %rsp, %rsi
++    movq  asmr_g_envp(%rip), %rdx
++    call  std_spawn_wait
++    testq %rax, %rax
++    jnz   .Lbld_ret
++
++    leaq  cmd_path_buf2(%rip), %rdi
++    leaq  asmr_target_out_dir(%rip), %rsi
++    call  std_strcpy
++    movq  %rax, %rdi
++    leaq  str_slash2(%rip), %rsi
++    call  std_strcpy
++    movq  %rax, %rdi
++    leaq  cmd_name_buf(%rip), %rsi
++    call  std_strcpy
++    xorq  %rax, %rax
++    jmp   .Lbld_ret
++
++.Lbld_script_bad_path:
++    leaq  str_err_hook_path(%rip), %rdi
++    jmp   .Lbld_script_error
++.Lbld_script_cross:
++    leaq  str_err_hook_target(%rip), %rdi
++.Lbld_script_error:
++    call  clasm_print_err
++    movq  $1, %rax
++    jmp   .Lbld_ret

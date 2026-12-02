@@ -388,7 +388,7 @@ if __name__ == "__main__":
     from tokenizers import Tokenizer
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kernel", default="build/zero-app-os.elf")
+    ap.add_argument("--kernel", default="build/zero-app-os/zero-app-os.elf")
     ap.add_argument("--tokenizer", default="/mnt/ssd/models/minicpm5-2b/bf16/tokenizer.json")
     ap.add_argument("--run-dir", required=True)
     args = ap.parse_args()

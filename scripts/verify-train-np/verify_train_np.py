@@ -614,7 +614,7 @@ def main(argv=None):
             binary = (REPO_ROOT / binary)
         if not binary.exists():
             print(f"ERROR: binary not found: {binary}\n"
-                  f"       build it first: make train", file=sys.stderr)
+                  f"       build it first: asmr build train", file=sys.stderr)
             return 2
         data = Path(args.data)
         if not data.is_absolute():

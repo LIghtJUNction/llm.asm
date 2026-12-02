@@ -14,9 +14,9 @@ A complete Transformer training and autoregressive inference engine written in *
 ## Prerequisites
 
 - Linux x86-64 CPU with **AVX2 + FMA**.
-- Build & dataset fetch (zero Python needed for training or inference):
+- Build and dataset fetch. Python runs the build script. The trainer executable runs on its own. [ASMR setup](../README.md#get-asmr)
   ```bash
-  sudo apt install nasm binutils curl
+  sudo apt install nasm binutils python3 curl
   ```
 - Optional, only if you want to run the PyTorch CPU gradient verification harness:
   ```bash
@@ -40,8 +40,8 @@ curl -fsSL https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinys
 From the repository root:
 
 ```bash
-make train
-make train-check
+asmr build train
+asmr build train-check
 ```
 
 Expected ELF inspection output:

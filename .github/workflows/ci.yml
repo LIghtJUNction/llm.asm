@@ -19,9 +19,9 @@ permissions:
   contents: read
 
 jobs:
-  # Pure toolchain check: every phase assembles and links. No model needed.
+  # Build the NASM targets and run model-free tests.
   build:
-    name: build (all phases)
+    name: ASMR build and test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -29,26 +29,24 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nasm binutils file
-      - name: make all
-        run: make all
-      - name: make check-all
-        run: make check-all
-      - name: Build Phase 6 (06-zero-app-os, pure NASM)
+          sudo apt-get install -y --no-install-recommends nasm binutils file python3-numpy
+      - name: Set up ASMR
+        uses: ./.github/actions/setup-asmr
+      - name: Build NASM artifacts
+        run: asmr build
+      - name: Inspect ELF artifacts
+        run: asmr build check-all
+      - name: Run model-free tests
+        run: asmr test
+      - name: Check AVX1 and SSE2 builds
         run: |
-          make -C 06-zero-app-os
-          test -f 06-zero-app-os/build/zero-app-os.elf
-          ls -lh 06-zero-app-os/build/zero-app-os.elf
-      - name: Kernel unit tests (math, Q8_0 and Q4_0 matmul vs NumPy)
-        run: |
-          sudo apt-get install -y --no-install-recommends python3-numpy
-          python3 scripts/test_math.py
-          make test-q4
+          asmr build isa-check AVX1=1 BUILD=build/avx1
+          asmr build isa-check SSE2=1 BUILD=build/sse2
       - name: Kernel is a valid Multiboot 1 image
         run: |
           sudo apt-get install -y --no-install-recommends grub-common
           grub-file --is-x86-multiboot build/asm-llm-os.elf
-          grub-file --is-x86-multiboot 06-zero-app-os/build/zero-app-os.elf
+          grub-file --is-x86-multiboot build/zero-app-os/zero-app-os.elf
           echo "multiboot headers OK"
 
   # Boot the bare-metal OS in QEMU with KVM and check the serial output.
@@ -78,11 +76,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            nasm qemu-system-x86 python3-numpy \
+            nasm binutils file qemu-system-x86 python3-numpy \
             grub-common grub-pc-bin xorriso mtools
 
+      - name: Set up ASMR
+        uses: ./.github/actions/setup-asmr
+
       - name: Build the OS kernel
-        run: make os
+        run: asmr build os
 
       - name: Enable KVM
         run: |
@@ -141,7 +142,7 @@ jobs:
       - name: Build the GRUB ISO and boot it
         if: matrix.size == '0.6b' && matrix.quant == 'q8_0'
         run: |
-          make os-iso MODEL="$MODEL"
+          asmr build os-iso MODEL="$MODEL"
           python3 scripts/test_qemu_boot.py banner --accel kvm \
             --iso build/asm-llm-os.iso --ram "$RAM" --expect-model "$EXPECT_MODEL" \
             --log "build/ci-logs/iso-banner-$SIZE.log"
@@ -175,10 +176,13 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nasm qemu-system-x86 python3-numpy
+          sudo apt-get install -y --no-install-recommends nasm binutils file qemu-system-x86 python3-numpy
+
+      - name: Set up ASMR
+        uses: ./.github/actions/setup-asmr
 
       - name: Build the OS kernel
-        run: make os
+        run: asmr build os
 
       - name: Enable KVM
         run: |

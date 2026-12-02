@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check --pretok against the reference tokenizer, and the default against plain BPE.
 
-    make inference
+    asmr build inference
     python3 scripts/test_pretok.py [build/asm-llm] [--model-dir DIR --model FILE.asmbin]
 
 The reference is Hugging Face `tokenizers` (pip install tokenizers; the test

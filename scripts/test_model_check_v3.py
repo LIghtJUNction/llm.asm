@@ -89,7 +89,7 @@ def main():
     args = ap.parse_args()
     model = (ROOT / args.model).resolve()
     if not args.no_build:
-        subprocess.run(["make", "-C", str(ROOT), "os-qwen35"], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([sys.executable, "scripts/build.py", "os-qwen35"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     with open(model, "rb") as f:
         hdr = f.read(1 << 20)  # header + descriptor table
     tmp = model.with_name(f".{model.name}.damaged{os.getpid()}")

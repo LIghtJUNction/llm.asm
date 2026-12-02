@@ -20,12 +20,11 @@
 
 ## Build From Source (Pure NASM, Zero `gcc`)
 
-Requires `nasm` and GNU `binutils` (`ld`, `objcopy`). Optional for ISO: `grub-mkrescue`, `xorriso`, `mtools`.
+Run from the repository root. Install ASMR, Python 3, NASM, and GNU binutils. Optional for ISO: `grub-mkrescue`, `xorriso`, `mtools`.
 
 ```bash
-cd 06-zero-app-os
-make          # builds build/zero-app-os.elf (115,160 bytes)
-make iso      # builds build/zero-app-os.iso (11.6 MB bootable GRUB2 ISO)
+asmr build zero-app-os
+asmr build zero-iso
 ```
 
 ---
@@ -52,12 +51,12 @@ qemu-system-x86_64 -enable-kvm -cpu host \
   -vga std \
   -object memory-backend-file,id=zmodel,mem-path=zappm/minicpm5-2b-zeroapp-v21-q8_0.zappm,size=2684620800,readonly=on \
   -device nvdimm,id=nv1,memdev=zmodel,unarmed=on \
-  -kernel build/zero-app-os.elf
+  -kernel build/zero-app-os/zero-app-os.elf
 ```
 
-To boot through GRUB2 instead of `-kernel`, replace `-kernel build/zero-app-os.elf` with `-cdrom build/zero-app-os.iso`.
+To boot through GRUB2 instead of `-kernel`, replace `-kernel build/zero-app-os/zero-app-os.elf` with `-cdrom build/zero-app-os/zero-app-os.iso`.
 
-**Real hardware / UEFI:** write the ISO to a USB stick (`dd if=build/zero-app-os.iso of=/dev/sdX bs=4M conv=fsync`) and boot it in UEFI or BIOS mode. GRUB hands the kernel a linear framebuffer through the Multiboot header (the firmware's GOP on UEFI, a VBE mode on BIOS), and `fb_init` uses it when it is exactly 1024x768, 32 bpp, pitch 4096. Otherwise, and with `-kernel` under QEMU, it programs the Bochs VGA card as before. Model weights are found as a Multiboot module or an NVDIMM. GRUB often cannot find one contiguous 2.5 GiB block below 4 GiB (`error: out of memory`), so `scripts/mkiso.sh` bundles a model larger than `ZAPP_CHUNK_MB` (default 512) MiB as several modules, and the kernel maps them back into one contiguous range (up to 3 GiB).
+**Real hardware / UEFI:** write the ISO to a USB stick (`dd if=build/zero-app-os/zero-app-os.iso of=/dev/sdX bs=4M conv=fsync`) and boot it in UEFI or BIOS mode. GRUB hands the kernel a linear framebuffer through the Multiboot header (the firmware's GOP on UEFI, a VBE mode on BIOS), and `fb_init` uses it when it is exactly 1024x768, 32 bpp, pitch 4096. Otherwise, and with `-kernel` under QEMU, it programs the Bochs VGA card as before. Model weights are found as a Multiboot module or an NVDIMM. GRUB often cannot find one contiguous 2.5 GiB block below 4 GiB (`error: out of memory`), so `scripts/mkiso.sh` bundles a model larger than `ZAPP_CHUNK_MB` (default 512) MiB as several modules, and the kernel maps them back into one contiguous range (up to 3 GiB).
 
 ### 3. Boot on Proxmox VE (Diskless VM, 0 GB Storage)
 

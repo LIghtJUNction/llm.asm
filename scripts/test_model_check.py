@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the .asmbin load checks (model_check) through the asm-llm CLI.
 
-    make inference
+    asmr build inference
     python3 scripts/test_model_check.py [build/asm-llm]
 
 Builds a small valid .asmbin (dim 32, 1 layer, zero weights, ~14 MB) in a

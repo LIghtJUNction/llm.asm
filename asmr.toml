@@ -1,14 +1,17 @@
 [package]
-name = "llm-asm"
+name = "asm-llm"
 version = "0.1.0"
 kind = "bin"
-entry = "src/main.s"
+entry = "01-qwen3-inference/main.asm"
 arch = ["x86_64"]
 os = ["linux"]
 abi = "sysv"
-assembler = "gas"
+assembler = "nasm"
 license = "MIT"
 repository = "https://github.com/LIghtJUNction/llm.asm"
-description = "Build driver for llm.asm inference, bare-metal kernels, and training"
+description = "Qwen inference, bare-metal kernels, and Mini-GPT training in x86-64 assembly"
+
+[build]
+script = "./scripts/build.py"
 
 [dependencies]

@@ -12,10 +12,10 @@ A complete inference engine for **Qwen/Qwen3-0.6B** written in **100% pure x86-6
 
 ## Prerequisites
 
-- Linux x86-64 CPU with **AVX2 + FMA + F16C** (Intel Haswell / AMD Excavator or newer; no AVX-512 or VNNI required), or AVX + SSE4.1 only with `make inference AVX1=1` (Sandy / Ivy Bridge; see [AVX1 build](#avx1-build-for-sandy-bridge--ivy-bridge-avx11)).
-- Build tools:
+- Linux x86-64 CPU with **AVX2 + FMA + F16C** (Intel Haswell / AMD Excavator or newer; no AVX-512 or VNNI required), or AVX + SSE4.1 only with `asmr build inference AVX1=1` (Sandy / Ivy Bridge; see [AVX1 build](#avx1-build-for-sandy-bridge--ivy-bridge-avx11)).
+- Build tools and [ASMR setup](../README.md#get-asmr).
   ```bash
-  sudo apt install nasm binutils
+  sudo apt install nasm binutils python3
   ```
 - Offline weight export (one-time, Python only; never needed at runtime):
   ```bash
@@ -59,7 +59,7 @@ python3 scripts/export_weights.py \
 
 Both formats are auto-detected at load time (`model_init`) by `HDR_VERSION` / `HDR_FLAGS` in both `FAST_Q8=1` and `FAST_Q8=0` builds.
 
-The exporter also reads sharded checkpoints (`model-0000N-of-0000M.safetensors`, with or without `model.safetensors.index.json`), such as `Qwen/Qwen3-1.7B` and `Qwen/Qwen3-4B`: point `--model-dir` at the download. It quantizes a block of rows at a time, so peak RAM stays far below the checkpoint size, and it exports an untied `lm_head` (`Qwen3-8B`) as a separate Q8_0 matrix whose offset is stored at header byte 112 (0 for tied models). `make export-check` runs it on fabricated checkpoints (no real weights needed).
+The exporter also reads sharded checkpoints (`model-0000N-of-0000M.safetensors`, with or without `model.safetensors.index.json`), such as `Qwen/Qwen3-1.7B` and `Qwen/Qwen3-4B`: point `--model-dir` at the download. It quantizes a block of rows at a time, so peak RAM stays far below the checkpoint size, and it exports an untied `lm_head` (`Qwen3-8B`) as a separate Q8_0 matrix whose offset is stored at header byte 112 (0 for tied models). `asmr build export-check` runs it on fabricated checkpoints (no real weights needed).
 
 Q4_0 and Q4_K use `.asmbin` v4 (`HDR_FLAG_Q4_LAYERS`, optional `HDR_FLAG_Q4_EMBED` / `HDR_FLAG_Q4K`). Offset 112 is `HDR_OFF_LM_HEAD` (u64 offset of an untied Q8_0 lm_head, 0 = tied embeddings); the Q4 mask is a u32 at offset 120, and bytes 124..127 are reserved. v3 is reserved for Qwen3.5 hybrid and is rejected. The same kernel still loads v1/v2 Q8_0 files. Default Q4_K export uses the committed importance matrix when present, and still streams one row-block at a time:
 
@@ -71,7 +71,7 @@ python3 scripts/export_weights.py   --model-dir models/qwen3-0.6b-bf16   --out m
 python3 scripts/export_weights.py   --model-dir models/qwen3-0.6b-bf16   --out models/qwen3-0.6b-q4_0.asmbin   --quant q4_0
 ```
 
-`make test-q4` compares the Q4_0 / Q4_K matmul and dequant kernels against NumPy. `scripts/eval_quant.py` can dump per-position logits and score a Q4 file against a BF16 reference.
+`asmr build test-q4` compares the Q4_0 / Q4_K matmul and dequant kernels against NumPy. `scripts/eval_quant.py` can dump per-position logits and score a Q4 file against a BF16 reference.
 
 ### 3. Build the Pure x86-64 Binary
 
@@ -79,11 +79,11 @@ From the repository root, choose the compile-time `FAST_Q8` mode (`FAST_Q8=1` is
 
 ```bash
 # Default fast path: INT8xINT8 AVX2+F16C matmul + parallel GQA attention + contiguous KV-cache (29,424 B)
-make inference test-math FAST_Q8=1
-make check
+asmr build inference test-math FAST_Q8=1
+asmr build check
 
 # Legacy reference path: exact Q8_0 x FP32 activations (18,296 B)
-make inference test-math FAST_Q8=0
+asmr build inference test-math FAST_Q8=0
 ```
 
 Expected ELF inspection output (`FAST_Q8=1`):
@@ -163,7 +163,7 @@ Reported in #66 on a Xeon Gold 5418Y (single-DIMM, memory-bandwidth bound): huge
 | `--seed <uint>` | `42` | PRNG seed for sampling |
 | `--dump-logits <path>` | none | Dump final prefill logits (`[vocab_size]` FP32) to file |
 | `--print-tokens` | off | Print `PROMPT_TOKENS:` and `GEN_TOKENS:` CSV lines to stderr |
-| `--pretok` | off | Cut the prompt into the pieces of the Qwen tokenizer's regex pre-tokenizer before BPE (`shared/pretok.asm`), so no merge crosses a piece and code, indentation, digits and contractions get the ids `AutoTokenizer` gives them. Off by default because it changes the token ids of such prompts; without it the tokenizer is unchanged. Linux engine only (not in the bare-metal OS); no NFC normalization. `make pretok-check` compares both modes with Hugging Face `tokenizers` |
+| `--pretok` | off | Cut the prompt into the pieces of the Qwen tokenizer's regex pre-tokenizer before BPE (`shared/pretok.asm`), so no merge crosses a piece and code, indentation, digits and contractions get the ids `AutoTokenizer` gives them. Off by default because it changes the token ids of such prompts; without it the tokenizer is unchanged. Linux engine only (not in the bare-metal OS); no NFC normalization. `asmr build pretok-check` compares both modes with Hugging Face `tokenizers` |
 | `-h`, `--help` | - | Print usage and exit |
 
 ---
@@ -247,9 +247,9 @@ Head-to-head decode comparison on **AMD EPYC 7642** (47C online, 256 MiB L3, DDR
 Phases 1 and 2, with `FAST_Q8=1` or `FAST_Q8=0`, can be built for CPUs without AVX2, FMA and F16C:
 
 ```bash
-make inference os AVX1=1              # add FAST_Q8=0 for FP32 activations
-make isa-check AVX1=1     # objdump scan of the AVX1 binaries for the AVX2 / FMA / F16C / BMI forms listed in scripts/check_isa.py
-python3 scripts/test_math.py build/test_math   # after make test-math AVX1=1
+asmr build inference os AVX1=1              # add FAST_Q8=0 for FP32 activations
+asmr build isa-check AVX1=1     # objdump scan of the AVX1 binaries for the AVX2 / FMA / F16C / BMI forms listed in scripts/check_isa.py
+python3 scripts/test_math.py build/test_math   # after asmr build test-math AVX1=1
 ```
 
 - `FAST_Q8=1`: the INT8xINT8 Q8_0 kernel runs each 32-byte block as two VEX-128 halves (`vpsignb` / `vpabsb` / `vpmaddubsw` / `vpmaddwd`), halves summed in int32 before the fp32 scale. `FAST_Q8=0`: the 4-row Q8_0 x FP32 kernel keeps its structure, with each 8-wide int8 load as two 128-bit sign extensions.
@@ -257,8 +257,8 @@ python3 scripts/test_math.py build/test_math   # after make test-math AVX1=1
 - AVX2-only integer ops elsewhere (`expf` exponent rebuild, `argmax` indices, broadcasts) use 128-bit or fp32 equivalents. The bare-metal kernel checks CPUID for AVX + SSSE3 + SSE4.1 + XSAVE instead of AVX2 + FMA + F16C.
 - `test_math.py` covers the matmul with K = 160 (one 128-byte 4-block body and one 32-byte tail) over rows 0–5 and 5–8 (the `FAST_Q8=0` 4-row body and 1-row tail), for v1 and v2 scales, in all four build modes.
 - Results do not depend on the thread count. They are not bit-exact against the AVX2 build: without FMA a multiply and an add round twice. With `FAST_Q8=0` that stays at fp32 rounding; with `FAST_Q8=1` activations are re-quantized to int8, so a rounding difference can move a value to the next integer and greedy text can part from the AVX2 build's after some tokens.
-- `make train AVX1=1` stops with an error: Phase 3 keeps its AVX2 + FMA kernels.
-- `make test-q4 AVX1=1` (and `SSE2=1`) also stops: the Q4_0 / Q4_K kernels stay AVX2-only and are compiled out of those builds. A v4 Q4 `.asmbin` is rejected at load time (`model_init`); v1/v2 Q8_0 still load.
+- `asmr build train AVX1=1` stops with an error: Phase 3 keeps its AVX2 + FMA kernels.
+- `asmr build test-q4 AVX1=1` (and `SSE2=1`) also stops: the Q4_0 / Q4_K kernels stay AVX2-only and are compiled out of those builds. A v4 Q4 `.asmbin` is rejected at load time (`model_init`); v1/v2 Q8_0 still load.
 - Verified under `qemu-x86_64 -cpu SandyBridge` (full Linux ELF forward pass) and `qemu-system-x86_64 -accel tcg -cpu SandyBridge -smp 2` (OS boots, all APs online, chat answers); the stock build stops there with `error: CPU lacks AVX2, FMA or F16C support` (exit 4) / `[FATAL] CPU lacks AVX2+FMA+XSAVE`. `python3 scripts/test_cpu_check.py` runs the Linux ELF's startup check of either build under `qemu-x86_64` CPU models.
 
 ## Live Generation Samples (`build/asm-llm`, `-t 32`)

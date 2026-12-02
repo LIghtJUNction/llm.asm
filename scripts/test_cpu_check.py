@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the Phase 1 startup CPU feature test under qemu-user CPU models.
 
-    make inference [AVX1=1]
+    asmr build inference [AVX1=1]
     python3 scripts/test_cpu_check.py [build/asm-llm]
 
 Runs `asm-llm -h` under `qemu-x86_64 -cpu <model>`: usage (exit 1) when the

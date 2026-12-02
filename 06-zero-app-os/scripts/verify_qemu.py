@@ -165,7 +165,7 @@ def find_color_centroid(img: Image.Image, pred, y_min=32):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kernel", default="build/zero-app-os.elf")
+    ap.add_argument("--kernel", default="build/zero-app-os/zero-app-os.elf")
     ap.add_argument("--run-dir", default=None)
     args = ap.parse_args()
 

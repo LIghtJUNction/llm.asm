@@ -1,0 +1,10 @@
+name: Set up ASMR
+description: Build ASMR with support for the project's manifest build script
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        ./scripts/bootstrap_asmr.sh
+        "$PWD/.asmr/toolchain/build/asmr" sync
+        echo "$PWD/.asmr/toolchain/build" >> "$GITHUB_PATH"

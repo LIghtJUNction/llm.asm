@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Qwen3.5-2B golden check for the bare-metal kernel (needs KVM, AVX2+FMA+F16C, 4G of guest RAM).
-Builds the qwen35 kernel (make os-qwen35), boots it with the 2B .asmbin v3 module at each SMP count and checks
+Builds the qwen35 kernel (asmr build os-qwen35), boots it with the 2B .asmbin v3 module at each SMP count and checks
 PROMPT_TOKENS == golden prompt ids and GEN_TOKENS == golden ids up to the first EOS (scripts/qwen35/golden_2b.json,
 HF float32 reference). Exit 0 = all checks passed.
 usage: python3 scripts/verify_qwen35.py [--model models/qwen35-2b-q8_0-v3.asmbin] [--smp 1,4,8] [--no-build]
@@ -33,7 +33,7 @@ def main():
     prompt = re.search(r"<\|im_start\|>user\n(.*?)<\|im_end\|>", g["prompt_text"], re.S).group(1)
 
     if not args.no_build:
-        subprocess.run(["make", "-C", str(ROOT), "os-qwen35"], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([sys.executable, "scripts/build.py", "os-qwen35"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     ok = True
     for smp in (int(x) for x in args.smp.split(",")):
         cmdline = f'prompt="{prompt}" max_tokens={len(want_gen) + 2} think=0 print_tokens=1 shutdown=1'

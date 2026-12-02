@@ -14,11 +14,11 @@ The core x86-64 programs use NASM and run without libc.
 
 ## Quick Start
 
-On Linux x86-64, install GNU Make, NASM, and GNU binutils. To run the test suite, also install Python 3 and NumPy and use a CPU with AVX2, FMA, and F16C.
+On Linux x86-64, install Python 3.9 or later, NASM, and GNU binutils. To run the test suite, also install NumPy and use a CPU with AVX2, FMA, and F16C.
 
 ### Get ASMR
 
-Choose one of these methods. [ASMR installation guide](https://github.com/asmrsh/asmr#install)
+This checkout needs an ASMR build that supports `[build] script` in the manifest. The released ASMR 0.7.2 lacks this support. Once a compatible release is available, choose any of the following methods. [ASMR installation guide](https://github.com/asmrsh/asmr#install)
 
 | Method | Command |
 |---|---|
@@ -28,34 +28,35 @@ Choose one of these methods. [ASMR installation guide](https://github.com/asmrsh
 | Arch Linux AUR | `yay -S asmr-bin` for the prebuilt package or `yay -S asmr-git` to build from source. Both also work with `paru`. |
 | Online installer | `curl -fsSL https://asmrsh.github.io/asmr-index/install.sh \| sh` |
 
-To build ASMR from source, bootstrap it with GNU binutils, Bash, `curl`, `tar`, and Python 3.
-
-```sh
-git clone https://github.com/asmrsh/asmr.git
-(cd asmr && ./scripts/bootstrap.sh)
-export PATH="$PWD/asmr/build:$PATH"
-```
-
 ### Build and test llm.asm
-
-If you chose npx, use `npx --yes asmrsh` wherever the commands below use `asmr`.
 
 ```sh
 git clone https://github.com/alesha-pro/llm.asm.git && cd llm.asm
+```
+
+While the build hook is pending release, bootstrap the pinned ASMR source
+using Git, GNU binutils, Bash, `curl`, `tar`, and Python 3. CI uses the same
+bootstrap script.
+
+```sh
+./scripts/bootstrap_asmr.sh
+export PATH="$PWD/.asmr/toolchain/build:$PATH"
 asmr sync
-asmr run all
+asmr build
 asmr test
 ```
 
-`asmr run all` builds the Linux inference engine, Qwen3 kernel, trainer, and math test. `asmr test` also builds the Qwen3.5 and Zero-App OS kernels and checks math, quantized kernels, model loading, and trainer behavior using synthetic fixtures. The suite runs without model downloads, QEMU, or KVM.
+With a compatible npm release, `npx --yes asmrsh` can run the same commands.
+
+`asmr build` builds the Linux inference engine, Qwen3 and Qwen3.5 kernels, trainer, Zero-App OS kernel, and math test. `asmr test` checks math, quantized kernels, model loading, and trainer behavior using synthetic fixtures. The suite runs without model downloads, QEMU, or KVM.
 
 | Build command | Output |
 |---|---|
-| `asmr run inference` | `build/asm-llm` |
-| `asmr run os` | `build/asm-llm-os.elf` |
-| `asmr run os-qwen35` | `build/asm-llm-os-qwen35.elf` |
-| `asmr run train` | `build/asm-gpt-train` |
-| `asmr run zero-app-os` | `build/zero-app-os/zero-app-os.elf` |
+| `asmr build inference` | `build/asm-llm` |
+| `asmr build os` | `build/asm-llm-os.elf` |
+| `asmr build os-qwen35` | `build/asm-llm-os-qwen35.elf` |
+| `asmr build train` | `build/asm-gpt-train` |
+| `asmr build zero-app-os` | `build/zero-app-os/zero-app-os.elf` |
 
 ### Run inference or boot the OS
 
@@ -63,18 +64,18 @@ With Qwen3 weights already converted to `.asmbin`, use the Linux chat CLI or sta
 
 ```sh
 ./build/asm-llm -m models/qwen3-0.6b-q8_0.asmbin --chat -t 16
-asmr run os-run MODEL=models/qwen3-0.6b-q8_0.asmbin SMP=16
+asmr build os-run MODEL=models/qwen3-0.6b-q8_0.asmbin SMP=16
 ```
 
 ### Build options
 
-`asmr build` compiles the GAS build driver at `build/llm-asm`. From the repository root, `asmr run` passes targets and variable assignments to GNU Make, which invokes NASM and the linker. Use `asmr run help` to list common targets. `make all` and `make verify` also work directly.
+`asmr build` executes the build script declared in [`asmr.toml`](asmr.toml). Use `asmr build --help` to list targets and options. With an older ASMR release or on macOS, invoke the same script directly with `python3 scripts/build.py` and run the test suite with `python3 scripts/build.py verify`. On macOS, put `ld.lld` and `llvm-objcopy` on your PATH.
 
 For older x86-64 CPUs, `AVX1=1` supports the Linux inference engine and Qwen3 kernel. `SSE2=1` supports the Qwen3 kernel.
 
 ```sh
-asmr run isa-check AVX1=1 BUILD=build/avx1
-asmr run isa-check SSE2=1 BUILD=build/sse2
+asmr build isa-check AVX1=1 BUILD=build/avx1
+asmr build isa-check SSE2=1 BUILD=build/sse2
 ```
 
 ---
@@ -92,7 +93,7 @@ asmr run isa-check SSE2=1 BUILD=build/sse2
 
 The [trainer guide](03-minigpt-train/README.md) covers dataset setup and checkpointing. The [Zero-App OS guide](06-zero-app-os/README.md) covers ISO creation and boot. Phases 4 and 5 use the toolchains described in their phase guides.
 
-Build rules live in [`mk/`](mk/), the ASMR driver in [`src/`](src/), and the ASMR test entry in [`tests/`](tests/). Phases 1–3 share assembly in [`shared/`](shared/). Export and verification scripts live in [`scripts/`](scripts/).
+The NASM build script lives at [`scripts/build.py`](scripts/build.py) and the ASMR test entry at [`tests/run_test.sh`](tests/run_test.sh). Phases 1–3 share assembly in [`shared/`](shared/). Export and verification scripts live in [`scripts/`](scripts/).
 
 ---
 

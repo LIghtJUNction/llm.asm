@@ -17,12 +17,12 @@ A standalone bootable x86-64 operating system that runs **Qwen/Qwen3-0.6B** dire
 
 ## Prerequisites
 
-- x86-64 CPU with **AVX2 + FMA + F16C**, or AVX + SSE4.1 only with `make os AVX1=1` (Sandy / Ivy Bridge; see [Phase 1: AVX1 build](../01-qwen3-inference/README.md#avx1-build-for-sandy-bridge--ivy-bridge-avx11)).
-- Core build & QEMU KVM:
+- x86-64 CPU with **AVX2 + FMA + F16C**, or AVX + SSE4.1 only with `asmr build os AVX1=1` (Sandy / Ivy Bridge; see [Phase 1: AVX1 build](../01-qwen3-inference/README.md#avx1-build-for-sandy-bridge--ivy-bridge-avx11)).
+- Core build, [ASMR setup](../README.md#get-asmr), and QEMU KVM.
   ```bash
-  sudo apt install nasm binutils qemu-system-x86
+  sudo apt install nasm binutils python3 qemu-system-x86
   ```
-- Optional, for building a bootable BIOS+UEFI hybrid ISO (`make os-iso`):
+- Optional, for building a bootable BIOS+UEFI hybrid ISO (`asmr build os-iso`):
   ```bash
   sudo apt install grub-pc-bin grub-efi-amd64-bin grub-common mtools xorriso
   ```
@@ -35,8 +35,8 @@ A standalone bootable x86-64 operating system that runs **Qwen/Qwen3-0.6B** dire
 From the repository root (`FAST_Q8=1` is enabled by default; pass `FAST_Q8=0` for legacy FP32-activation mode):
 
 ```bash
-make os FAST_Q8=1
-make os-check
+asmr build os FAST_Q8=1
+asmr build os-check
 ```
 
 Expected output (`FAST_Q8=1`):
@@ -67,13 +67,13 @@ qemu-system-x86_64 -enable-kvm -cpu host -m 2G -smp 16 \
 Or use the Makefile shortcut:
 
 ```bash
-make os-run MODEL=models/qwen3-0.6b-q8_0.asmbin SMP=16
+asmr build os-run MODEL=models/qwen3-0.6b-q8_0.asmbin SMP=16
 ```
 
 Run a one-shot batch prompt with clean ACPI shutdown:
 
 ```bash
-make os-run MODEL=models/qwen3-0.6b-q8_0.asmbin SMP=16 \
+asmr build os-run MODEL=models/qwen3-0.6b-q8_0.asmbin SMP=16 \
   CMDLINE='prompt="Explain how a CPU cache works in 3 concise sentences." max_tokens=64 think=0 shutdown=1'
 ```
 
@@ -91,7 +91,7 @@ qemu-system-x86_64 -enable-kvm -cpu host -m 2G -smp 16 \
 Packages the 35 KB kernel, GRUB2 Multiboot 1 config, and the 649 MiB `.asmbin` model into a single self-contained `~661 MiB` bootable ISO (`build/asm-llm-os.iso`):
 
 ```bash
-make os-iso MODEL=models/qwen3-0.6b-q8_0.asmbin
+asmr build os-iso MODEL=models/qwen3-0.6b-q8_0.asmbin
 ```
 
 Boot the ISO in QEMU KVM (SeaBIOS or UEFI OVMF):
@@ -166,7 +166,7 @@ Both PS/2 keyboard (VGA) and COM1 serial (`115200 8N1`) are polled simultaneousl
 
 ### Multiboot Kernel Cmdline Options
 
-Pass via QEMU `-append "..."`, `make os-run CMDLINE='...'`, or `make os-iso CMDLINE='...'`:
+Pass via QEMU `-append "..."`, `asmr build os-run CMDLINE='...'`, or `asmr build os-iso CMDLINE='...'`:
 
 | Option | Default | Description |
 |---|---:|---|
@@ -208,22 +208,22 @@ Phase 2 compiles the exact same `shared/math.asm`, `shared/matmul.asm`, `shared/
 
 ## Qwen3.5-2B
 
-Qwen3.5-2B is a hybrid model: 18 Gated DeltaNet layers (linear attention with a recurrent state and a short causal convolution) and 6 full-attention layers with an output gate and partial RoPE, tied embeddings, 248k vocabulary. It runs on a second kernel that is selected at build time, like `FAST_Q8`: `make os-qwen35` (equivalent to `make os MODEL_ARCH=qwen35`) assembles the shared sources with `-DQWEN35=1` and writes `build/asm-llm-os-qwen35.elf` (34,632 bytes with `FAST_Q8=1`, 33,992 with `FAST_Q8=0`). The default build is unchanged: it produces the same kernel as `main`, byte for byte, and reads `.asmbin` v1/v2. The qwen35 kernel reads only `.asmbin` v3 (layout in [scripts/ASMBIN_V3.md](../scripts/ASMBIN_V3.md)) and rejects other versions. At load it checks the v3 header, the layer descriptor table and every tensor extent against the module size, and stops with an `error: ...` line if the file is damaged or has a shape it cannot run.
+Qwen3.5-2B is a hybrid model: 18 Gated DeltaNet layers (linear attention with a recurrent state and a short causal convolution) and 6 full-attention layers with an output gate and partial RoPE, tied embeddings, 248k vocabulary. It runs on a second kernel that is selected at build time, like `FAST_Q8`: `asmr build os-qwen35` (equivalent to `asmr build os MODEL_ARCH=qwen35`) assembles the shared sources with `-DQWEN35=1` and writes `build/asm-llm-os-qwen35.elf` (34,632 bytes with `FAST_Q8=1`, 33,992 with `FAST_Q8=0`). The default build is unchanged: it produces the same kernel as `main`, byte for byte, and reads `.asmbin` v1/v2. The qwen35 kernel reads only `.asmbin` v3 (layout in [scripts/ASMBIN_V3.md](../scripts/ASMBIN_V3.md)) and rejects other versions. At load it checks the v3 header, the layer descriptor table and every tensor extent against the module size, and stops with an `error: ...` line if the file is damaged or has a shape it cannot run.
 
 ```bash
 # Export (Qwen3.5 is detected from config.json and written as v3, about 2.0 GB)
 python3 scripts/export_weights.py --model-dir models/qwen3.5-2b-bf16 --out models/qwen35-2b-q8_0-v3.asmbin
 
-make os-qwen35
+asmr build os-qwen35
 qemu-system-x86_64 -enable-kvm -cpu host -m 4G -smp 8 \
   -kernel build/asm-llm-os-qwen35.elf \
   -initrd models/qwen35-2b-q8_0-v3.asmbin \
   -nographic
 
 # Makefile shortcuts (RAM defaults to 4G with MODEL_ARCH=qwen35)
-make os-run MODEL_ARCH=qwen35 SMP=8 CMDLINE='prompt="Say hi in 5 words." print_tokens=1 shutdown=1'
-make os-iso MODEL_ARCH=qwen35 MODEL=models/qwen35-2b-q8_0-v3.asmbin
-make os-iso-dual     # one ISO, GRUB menu: MODEL on the default kernel, MODEL2 on the qwen35 kernel
+asmr build os-run MODEL_ARCH=qwen35 SMP=8 CMDLINE='prompt="Say hi in 5 words." print_tokens=1 shutdown=1'
+asmr build os-iso MODEL_ARCH=qwen35 MODEL=models/qwen35-2b-q8_0-v3.asmbin
+asmr build os-iso-dual     # one ISO, GRUB menu: MODEL on the default kernel, MODEL2 on the qwen35 kernel
 python3 scripts/verify_qwen35.py --smp 1,4,8,16
 ```
 
@@ -282,7 +282,7 @@ Start the kernel with a dedicated COM1 socket on the loopback interface. QEMU
 waits for the first client before booting. This example uses software emulation.
 
 ```sh
-make os
+asmr build os
 qemu-system-x86_64 -accel tcg -cpu max -m 2G -smp 2 \
   -kernel build/asm-llm-os.elf -initrd models/qwen3-0.6b-q8_0.asmbin \
   -display none -monitor none -nic none \

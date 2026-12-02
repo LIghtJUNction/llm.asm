@@ -7,8 +7,8 @@
 #   RUN=1 RAM=14G SMP=16 scripts/mkuefi.sh ...                 # build + boot
 #
 # Independent of the Makefile: the kernel ELF64 must already be built
-# (`make os` -> build/os/asm-llm-os.elf64). The GRUB/Multiboot path
-# (mkiso.sh, make os-run) is unaffected.
+# (`asmr build os` -> build/os/asm-llm-os.elf64). The GRUB/Multiboot path
+# (mkiso.sh, asmr build os-run) is unaffected.
 # Put <out.img> on a native Linux filesystem: the image holds the full model.
 # ============================================================================
 set -euo pipefail
@@ -21,7 +21,7 @@ KERNEL="$ROOT/build/os/asm-llm-os.elf64"
 LOADER="$ROOT/build/uefi/BOOTX64.EFI"
 OVMF="${OVMF:-/usr/share/ovmf/OVMF.fd}"
 
-[[ -f "$KERNEL" ]] || { echo "error: $KERNEL missing (run: make os)" >&2; exit 1; }
+[[ -f "$KERNEL" ]] || { echo "error: $KERNEL missing (run: asmr build os)" >&2; exit 1; }
 
 mkdir -p "$(dirname "$LOADER")"
 nasm -f bin -w+all -I"$ROOT/02-baremetal-os/" -I"$ROOT/shared/" \

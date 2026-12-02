@@ -9,7 +9,7 @@ To keep `main` focused and maintainable, please review our scope and pull reques
 Every component in this repository is built around four rules:
 
 - **Zero runtime bloat:** Core binaries must ship with zero dynamic libraries (`readelf -d` reports no dynamic section) and zero unnecessary runtime dependencies.
-- **Phases `01–03` (Pure Assembly):** Strictly **100% pure x86-64 NASM** (`nasm` + `ld`). Zero C, zero C++, zero Rust, zero libc, zero libm. The ASMR build driver is a separate GAS program in `src/`.
+- **Phases `01–03` (Pure Assembly):** Strictly **100% pure x86-64 NASM** (`nasm` + `ld`). Zero C, zero C++, zero Rust, zero libc, zero libm.
 - **Phases `04+` (Kernel, Hypervisor & Bare-Metal AI):** Bare-metal OSes, Ring `-1` hypervisors (NASM + zero-libc C), firmware/boot-sector AI, and verifier-clean in-kernel ML (`0` floats, bounded loops, verifiable safety).
 - **Hard verification:** Every math kernel, binary format change, and performance claim must be backed by reproducible parity and benchmark evidence.
 
@@ -21,7 +21,7 @@ PRs that directly strengthen the existing phases and core ethos are welcome:
 - **Docs & size accuracy:** Fixing broken commands, clarifying reproduction steps, and keeping binary sizes and benchmark numbers strictly factual.
 - **Pure x86-64 NASM optimizations & ISA fallbacks:** Faster AVX2/FMA/F16C kernels, clean fallback paths (e.g., AVX1) that preserve `FAST_Q8=1|0` and bit-exactness, and compact zero-dependency kernel or model work.
 - **Unified bare-metal boot & hardware fixes:** Real-hardware ACPI/APIC, VGA/serial, and loader fixes - please check open PRs first so we do not duplicate loaders.
-- **CI & automated verification:** Clean scripts and CI workflows covering `make all`, `make check-all`, and existing parity harnesses.
+- **CI & automated verification:** Clean scripts and CI workflows covering `asmr build`, `asmr build check-all`, and existing parity harnesses.
 
 ## What Belongs in Your Own Fork / Repo (Out of Scope for `main`)
 
@@ -48,7 +48,7 @@ asmr sync
 asmr test
 
 # Inspect the Phase 1–3 ELF files
-asmr run check-all
+asmr build check-all
 
 # Phase 4 verifier selftest (when touching 04-ring1-kernel-surgeon/)
 python3 04-ring1-kernel-surgeon/verifier/kvm_verifier.py --selftest
@@ -57,4 +57,4 @@ python3 04-ring1-kernel-surgeon/verifier/kvm_verifier.py --selftest
 python3 05-ebpf-jev/testbed/verify_demo.py
 ```
 
-`make verify` runs the same local suite without ASMR. Run `asmr run export-check` for exporter regression tests, which write about 600 MiB of synthetic checkpoints and converted weights to `build/export-test/`. Use a separate `BUILD` directory for concurrent builds with different ISA settings. Phases 4 and 5 have their own toolchains and verification procedures.
+`python3 scripts/build.py verify` runs the same suite with ASMR versions that predate the build-script hook. Run `asmr build export-check` for exporter regression tests, which write about 600 MiB of synthetic checkpoints and converted weights to `build/export-test/`. Use a separate `BUILD` directory for concurrent builds with different ISA settings. Phases 4 and 5 have their own toolchains and verification procedures.
