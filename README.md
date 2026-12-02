@@ -2,12 +2,56 @@
 
 # llm.asm
 
-**AI where it doesn't belong: bare metal, Ring `-1` hypervisors, and Linux kernel eBPF.**  
-*Zero libc. Zero runtime dependencies. Tens of kilobytes.*
+**Assembly experiments in CPU inference, model training, and bare-metal AI.**
 
-[Projects](#projects) · [Benchmarks](#benchmarks) · [Proof](#proof) · [Quick Start](#quick-start) · [Ecosystem](#ecosystem) · [Contributing](#contributing) · [MIT License](LICENSE)
+The core x86-64 programs use NASM and run without libc.
+
+[Quick Start](#quick-start) · [Projects](#projects) · [Benchmarks](#benchmarks) · [Proof](#proof) · [Ecosystem](#ecosystem) · [Contributing](#contributing) · [MIT License](LICENSE)
 
 </div>
+
+---
+
+## Quick Start
+
+On Linux x86-64, install ASMR, GNU Make, NASM, and GNU binutils. To run the test suite, also install Python 3 and NumPy and use a CPU with AVX2, FMA, and F16C. [Install ASMR](https://github.com/asmrsh/asmr#install)
+
+```sh
+git clone https://github.com/alesha-pro/llm.asm.git && cd llm.asm
+asmr sync
+asmr run all
+asmr test
+```
+
+`asmr run all` builds the Linux inference engine, Qwen3 kernel, trainer, and math test. `asmr test` also builds the Qwen3.5 and Zero-App OS kernels and checks math, quantized kernels, model loading, and trainer behavior using synthetic fixtures. The suite runs without model downloads, QEMU, or KVM.
+
+| Build command | Output |
+|---|---|
+| `asmr run inference` | `build/asm-llm` |
+| `asmr run os` | `build/asm-llm-os.elf` |
+| `asmr run os-qwen35` | `build/asm-llm-os-qwen35.elf` |
+| `asmr run train` | `build/asm-gpt-train` |
+| `asmr run zero-app-os` | `build/zero-app-os/zero-app-os.elf` |
+
+### Run inference or boot the OS
+
+With Qwen3 weights already converted to `.asmbin`, use the Linux chat CLI or start the Qwen3 kernel in QEMU with KVM. Follow the phase guides for weight conversion, BIOS/UEFI ISO creation, and Qwen3.5 weights. [Inference setup](01-qwen3-inference/README.md) · [Bare-metal setup](02-baremetal-os/README.md)
+
+```sh
+./build/asm-llm -m models/qwen3-0.6b-q8_0.asmbin --chat -t 16
+asmr run os-run MODEL=models/qwen3-0.6b-q8_0.asmbin SMP=16
+```
+
+### Build options
+
+`asmr build` compiles the GAS build driver at `build/llm-asm`. From the repository root, `asmr run` passes targets and variable assignments to GNU Make, which invokes NASM and the linker. Use `asmr run help` to list common targets. `make all` and `make verify` also work directly.
+
+For older x86-64 CPUs, `AVX1=1` supports the Linux inference engine and Qwen3 kernel. `SSE2=1` supports the Qwen3 kernel.
+
+```sh
+asmr run isa-check AVX1=1 BUILD=build/avx1
+asmr run isa-check SSE2=1 BUILD=build/sse2
+```
 
 ---
 
@@ -21,6 +65,10 @@
 | [`04`](04-ring1-kernel-surgeon/) | [`04-ring1-kernel-surgeon/`](04-ring1-kernel-surgeon/) · Ring `-1` SVM Hypervisor | **75.4 KB** (`75,424 B`) | NASM + zero-libc C | MiniCPM5-2B live kernel crash patcher, `97.54%` pass@1 (`119/122`), `0%` dangerous |
 | [`05`](05-ebpf-jev/) | [`05-ebpf-jev/`](05-ebpf-jev/) · Linux `6.12` eBPF LSM | **21.3 KB** (`21,280 B`) | eBPF C + INT8 RNN | `5.65 µs` median hook, `0` floats, `500/500` `0-LSB` parity, atomic hot-swap |
 | [`06`](06-zero-app-os/) | [`06-zero-app-os/`](06-zero-app-os/) · Zero-App Ephemeral OS | **113 KB** (`115,160 B`) | Pure x86-64 NASM | `0` apps, `0` C, `0 GB` disk, MiniCPM5-2B writes x86-64 games live + Ring-0 `#PF` PATCH in ~0.3s |
+
+The [trainer guide](03-minigpt-train/README.md) covers dataset setup and checkpointing. The [Zero-App OS guide](06-zero-app-os/README.md) covers ISO creation and boot. Phases 4 and 5 use the toolchains described in their phase guides.
+
+Build rules live in [`mk/`](mk/), the ASMR driver in [`src/`](src/), and the ASMR test entry in [`tests/`](tests/). Phases 1–3 share assembly in [`shared/`](shared/). Export and verification scripts live in [`scripts/`](scripts/).
 
 ---
 
@@ -93,39 +141,15 @@
 
 ---
 
-## Quick Start
-
-```bash
-git clone https://github.com/LIghtJUNction/llm.asm.git && cd llm.asm
-asmr sync
-asmr run all
-asmr test
-```
-
-On Linux x86-64, install [ASMR](https://github.com/asmrsh/asmr#install), GNU Make, NASM and binutils. The test suite also needs Python 3 with NumPy and a CPU with AVX2, FMA and F16C. It uses synthetic fixtures and needs no model downloads or VMs.
-
-`asmr build` builds the project's GAS driver at `build/llm-asm`. From the repository root, `asmr run` forwards targets and variable assignments to Make, which assembles and links the NASM programs. Try `asmr run help`, `asmr run inference`, or `asmr run isa-check AVX1=1 BUILD=build/avx1`. You can also call the Make targets directly, including `make all` and `make verify`.
-
-- **01 · Qwen3 Inference (`29.4 KB`):** `python3 scripts/export_weights.py --model-dir models/qwen3-0.6b-bf16 --out models/qwen3-0.6b-q8_0.asmbin --scale-dtype fp16 && ./build/asm-llm -m models/qwen3-0.6b-q8_0.asmbin --chat -t 16` → [01-qwen3-inference/README.md](01-qwen3-inference/README.md)
-- **02 · Bare-Metal OS (`35.4 KB`):** `make os-run MODEL=models/qwen3-0.6b-q8_0.asmbin SMP=16` *(or `make os-iso` for BIOS+UEFI ISO; Qwen3.5-2B runs on a separate kernel, `make os-qwen35`)* → [02-baremetal-os/README.md](02-baremetal-os/README.md)
-  - **USB boot:** there is no prebuilt ISO to download - build it with `make os-iso MODEL=models/qwen3-0.6b-q8_0.asmbin` (needs the `grub-pc-bin`, `grub-efi-amd64-bin`, `mtools`, `xorriso` packages from the 02 README). It produces a hybrid BIOS+UEFI ISO at `build/asm-llm-os.iso` (~661 MiB); write that file to a USB stick (e.g. `dd`, Rufus, or balenaEtcher) and boot the machine from USB. Full steps: `02-baremetal-os/README.md`, Option B.
-- **03 · Mini-GPT Trainer (`33.9 KB`):** `./build/asm-gpt-train --data data/tinyshakespeare.txt --steps 400 --seq 128 -t 16 --save checkpoints/shakespeare.ckpt` → [03-minigpt-train/README.md](03-minigpt-train/README.md)
-- **04 · Ring `-1` Kernel Surgeon (`75.4 KB`):** `cd 04-ring1-kernel-surgeon && make hv && python3 verifier/kvm_verifier.py --selftest` → [04-ring1-kernel-surgeon/README.md](04-ring1-kernel-surgeon/README.md)
-- **05 · Linux `6.12` eBPF LSM (`21.3 KB`):** `cd 05-ebpf-jev && bash testbed/build.sh && testbed/run_vm.sh verify` → [05-ebpf-jev/README.md](05-ebpf-jev/README.md)
-- **06 · Zero-App Ephemeral OS (`113 KB`, Pure NASM):** `cd 06-zero-app-os && make && make iso` *(weights + ready-to-boot ISO on [Hugging Face](https://huggingface.co/alesha-pro/I-Deleted-Linux-ZeroApp-2B))* → [06-zero-app-os/README.md](06-zero-app-os/README.md)
-
 <details>
-<summary><b>System Requirements, Repository Layout &amp; Verification Summary</b></summary>
+<summary><b>Verification highlights by phase</b></summary>
 
-- **Requirements:** x86-64 CPU with **AVX2 + FMA + F16C** (Phases 1–2 also build for AVX + SSE4.1 only with `AVX1=1`, Sandy / Ivy Bridge: [details](01-qwen3-inference/README.md#avx1-build-for-sandy-bridge--ivy-bridge-avx11); `make BUILD=build-sse2 SSE2=1 os` builds the bare-metal OS for any x86-64 CPU, SSE2 only, checked by `scripts/check_isa.py --profile sse2`), `nasm`, and GNU `binutils` (`ld`, `objcopy`). Phase 2 ISOs use `grub-mkrescue` (`grub-pc-bin`, `grub-efi-amd64-bin`, `mtools`, `xorriso`) and `qemu-system-x86_64` (KVM). Phase 4 requires AMD SVM + NPT (`nested=1`) and kernel headers; Phase 5 targets Linux `6.12` (`CONFIG_BPF_LSM=y`). Python (`numpy`, optional `torch`/`transformers`) is only used for offline weight export and reference harnesses.
-- **Repository Map:** [`src/`](src/) (ASMR build driver), [`mk/`](mk/) (NASM build rules), [`tests/`](tests/) (ASMR test entry), [`shared/`](shared/) (shared NASM core), [`01-qwen3-inference/`](01-qwen3-inference/), [`02-baremetal-os/`](02-baremetal-os/), [`03-minigpt-train/`](03-minigpt-train/), [`04-ring1-kernel-surgeon/`](04-ring1-kernel-surgeon/), [`05-ebpf-jev/`](05-ebpf-jev/), [`06-zero-app-os/`](06-zero-app-os/), [`scripts/`](scripts/), [`assets/`](assets/).
-- **Verification Highlights:**
-  - **Phase 1:** `FAST_Q8=1` matches PyTorch FP32 `Qwen3-0.6B` (`cosine = 0.9996517`, `64/64` exact greedy tokens; `FAST_Q8=0` hits `1.000000000` vs Python Q8_0), deterministic across `1T..40T`.
-  - **Phase 2:** 100% token-exact & byte-identical to Phase 1 across `1..32` KVM vCPUs (`134.9 tok/s` at 16 vCPUs) and real Proxmox VE (`55.4 tok/s`, `0 GB` disk).
-  - **Phase 3:** `1.0000000000` min cosine (`3.35e-8` worst max diff) across all 21 gradient tensors vs PyTorch CPU; 10-step AdamW `max_loss_diff = 4.77e-7`; `val_loss 4.19 -> 1.51` in 4 min.
-  - **Phase 4:** MiniCPM5-2B GRPO achieves `97.54%` pass@1 (`119/122` unseen scenarios vs `16.39%` base, `0%` dangerous continues) and live Ring `-1` `#PF`/`#DE`/`#UD` patching over 24 LAPIC cores.
-  - **Phase 5:** Passed Linux `6.12.118` eBPF verifier (`74` / `5,775` / `6,035` / `21,457` insns / 1M limit, `0` floats, `0` tail calls), `500/500` `0-LSB` parity, `0` false denies / 1,000 across 3,840 unseen workflows (`75%` strict-gate recall, `0.947` evasion F1), and live atomic hot-swap.
-  - **Phase 6:** `115,160 B` (`113 KB`) 100% pure handwritten NASM (`19,138` lines, `0` C, `0` `gcc`), beats `GCC -O3` by `+11.6%` prefill (`277.6` vs `248.7 tok/s`) and `+9.6%` decode (`37.6` vs `34.3 tok/s`) with byte-exact parity, `142.8x` bare-metal Prefix KV-Cache (`13.3s -> 93 ms`), `90.0%` `v2.1` surgical `PATCH@1`, and live 0-shot Flappy Bird / Tetris / Arkanoid on a diskless 2014 Xeon Proxmox VM.
+- **Phase 1:** `FAST_Q8=1` matches PyTorch FP32 `Qwen3-0.6B` (`cosine = 0.9996517`, `64/64` exact greedy tokens; `FAST_Q8=0` hits `1.000000000` vs Python Q8_0), deterministic across `1T..40T`.
+- **Phase 2:** 100% token-exact & byte-identical to Phase 1 across `1..32` KVM vCPUs (`134.9 tok/s` at 16 vCPUs) and real Proxmox VE (`55.4 tok/s`, `0 GB` disk).
+- **Phase 3:** `1.0000000000` min cosine (`3.35e-8` worst max diff) across all 21 gradient tensors vs PyTorch CPU; 10-step AdamW `max_loss_diff = 4.77e-7`; `val_loss 4.19 -> 1.51` in 4 min.
+- **Phase 4:** MiniCPM5-2B GRPO achieves `97.54%` pass@1 (`119/122` unseen scenarios vs `16.39%` base, `0%` dangerous continues) and live Ring `-1` `#PF`/`#DE`/`#UD` patching over 24 LAPIC cores.
+- **Phase 5:** Passed Linux `6.12.118` eBPF verifier (`74` / `5,775` / `6,035` / `21,457` insns / 1M limit, `0` floats, `0` tail calls), `500/500` `0-LSB` parity, `0` false denies / 1,000 across 3,840 unseen workflows (`75%` strict-gate recall, `0.947` evasion F1), and live atomic hot-swap.
+- **Phase 6:** `115,160 B` (`113 KB`) 100% pure handwritten NASM (`19,138` lines, `0` C, `0` `gcc`), beats `GCC -O3` by `+11.6%` prefill (`277.6` vs `248.7 tok/s`) and `+9.6%` decode (`37.6` vs `34.3 tok/s`) with byte-exact parity, `142.8x` bare-metal Prefix KV-Cache (`13.3s -> 93 ms`), `90.0%` `v2.1` surgical `PATCH@1`, and live 0-shot Flappy Bird / Tetris / Arkanoid on a diskless 2014 Xeon Proxmox VM.
 
 </details>
 
