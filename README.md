@@ -14,7 +14,31 @@ The core x86-64 programs use NASM and run without libc.
 
 ## Quick Start
 
-On Linux x86-64, install ASMR, GNU Make, NASM, and GNU binutils. To run the test suite, also install Python 3 and NumPy and use a CPU with AVX2, FMA, and F16C. [Install ASMR](https://github.com/asmrsh/asmr#install)
+On Linux x86-64, install GNU Make, NASM, and GNU binutils. To run the test suite, also install Python 3 and NumPy and use a CPU with AVX2, FMA, and F16C.
+
+### Get ASMR
+
+Choose one of these methods. [ASMR installation guide](https://github.com/asmrsh/asmr#install)
+
+| Method | Command |
+|---|---|
+| npm via npx | `npx --yes asmrsh --version` |
+| Cargo | `cargo install asmrsh` |
+| uv | `uv tool install asmrsh` |
+| Arch Linux AUR | `yay -S asmr-bin` for the prebuilt package or `yay -S asmr-git` to build from source. Both also work with `paru`. |
+| Online installer | `curl -fsSL https://asmrsh.github.io/asmr-index/install.sh \| sh` |
+
+To build ASMR from source, bootstrap it with GNU binutils, Bash, `curl`, `tar`, and Python 3.
+
+```sh
+git clone https://github.com/asmrsh/asmr.git
+(cd asmr && ./scripts/bootstrap.sh)
+export PATH="$PWD/asmr/build:$PATH"
+```
+
+### Build and test llm.asm
+
+If you chose npx, use `npx --yes asmrsh` wherever the commands below use `asmr`.
 
 ```sh
 git clone https://github.com/alesha-pro/llm.asm.git && cd llm.asm
