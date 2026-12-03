@@ -60,3 +60,13 @@ Before reading source files in an `asmr` project, run:
 - `asmr tree` — view package metadata, locked dependencies, `.include` paths, and every local `src/*.s` function's live register contract (`in / clobber / ret`).
 - `asmr tree --api` — expand every dependency's exported functions & register contracts too (works for both header-only `.inc` libs and compiled `.a` static libs).
 - `asmr tree --deps` — compact dependency tree only.
+
+## Reuse a single function or macro
+
+Before writing a new routine with a known interface, query its exact export name
+with `asmr reuse find <symbol>`. Use `asmr reuse plan <package>::<symbol>` to
+see the dependency closure and download size, then `asmr reuse add` to install
+the chosen export. Use normal GAS calls and the reported macro include path
+`asmr-reuse/<package>/<macro>.inc`. Commit `asmr.reuse.lock` and restore it
+with `asmr sync`. Use `asmr reuse scan --staged` for verified GAS templates.
+This workflow uses ASMR 0.10 or later.
